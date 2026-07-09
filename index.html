@@ -198,10 +198,10 @@
           </div>
         </div>
 
-        <!-- Paso 4: 3 tareas -->
+        <!-- Paso 4: tareas -->
         <div class="step" data-step="4">
-          <label style="margin-bottom:4px;">Las 3 tareas que más tiempo te toman</label>
-          <p class="hint">Para cada una, indica cuánto tiempo diario estimas que te toma.</p>
+          <label style="margin-bottom:4px;">Las tareas que más tiempo te toman</label>
+          <p class="hint">Al menos 2, indicando cuánto tiempo diario estimas que te toma cada una. Puedes agregar más si quieres.</p>
 
           <div class="task-row">
             <div style="grid-column:1/-1" class="n">Tarea 1</div>
@@ -213,11 +213,10 @@
             <input type="text" id="tarea2" name="tarea2" placeholder="Ej: Armar reportes en Excel" required />
             <input type="text" id="tiempo2" name="tiempo2" placeholder="Ej: 1.5 hrs/día" required />
           </div>
-          <div class="task-row">
-            <div style="grid-column:1/-1" class="n">Tarea 3</div>
-            <input type="text" id="tarea3" name="tarea3" placeholder="Ej: Coordinar agenda de reuniones" required />
-            <input type="text" id="tiempo3" name="tiempo3" placeholder="Ej: 30 min/día" required />
-          </div>
+
+          <div id="tareas-extra"></div>
+
+          <button type="button" class="btn-ghost" id="btn-agregar-tarea" style="padding:8px 0; font-size:13px;">+ Agregar otra tarea (opcional)</button>
         </div>
 
         <!-- Paso 5: herramientas -->
@@ -323,6 +322,28 @@
     });
   });
 
+  const MAX_TAREAS = 6;
+  let taskCount = 2;
+  const tareasExtra = document.getElementById('tareas-extra');
+  const btnAgregarTarea = document.getElementById('btn-agregar-tarea');
+  btnAgregarTarea.addEventListener('click', function(){
+    if (taskCount >= MAX_TAREAS) return;
+    taskCount++;
+    const row = document.createElement('div');
+    row.className = 'task-row';
+    row.innerHTML = '<div style="grid-column:1/-1; display:flex; justify-content:space-between;" class="n">' +
+      '<span>Tarea ' + taskCount + ' (opcional)</span>' +
+      '<span data-remove="' + taskCount + '" style="cursor:pointer; font-weight:400; color:var(--ink-soft);">Quitar</span>' +
+      '</div>' +
+      '<input type="text" id="tarea' + taskCount + '" placeholder="Ej: Coordinar agenda de reuniones" />' +
+      '<input type="text" id="tiempo' + taskCount + '" placeholder="Ej: 30 min/día" />';
+    tareasExtra.appendChild(row);
+    row.querySelector('[data-remove]').addEventListener('click', function(){
+      row.remove();
+    });
+    if (taskCount >= MAX_TAREAS) btnAgregarTarea.style.display = 'none';
+  });
+
   function showStep(n){
     steps.forEach(function(s){ s.classList.toggle('active', parseInt(s.dataset.step) === n); });
     progressFill.style.width = Math.round((n/totalSteps)*100) + '%';
@@ -366,7 +387,7 @@
 
   function collectPayload(){
     const herramientas = Array.from(document.querySelectorAll('#herramientas-chips input:checked')).map(function(i){ return i.value; });
-    return {
+    const payload = {
       empresa: empresa,
       fase: fase,
       nombre: document.getElementById('nombre').value.trim(),
@@ -374,15 +395,16 @@
       email: document.getElementById('email').value.trim(),
       trabajo: document.getElementById('trabajo').value.trim(),
       dolor_ia: document.getElementById('dolor_ia').value.trim(),
-      tarea1: document.getElementById('tarea1').value.trim(),
-      tiempo1: document.getElementById('tiempo1').value.trim(),
-      tarea2: document.getElementById('tarea2').value.trim(),
-      tiempo2: document.getElementById('tiempo2').value.trim(),
-      tarea3: document.getElementById('tarea3').value.trim(),
-      tiempo3: document.getElementById('tiempo3').value.trim(),
       herramientas: herramientas,
       herramientas_otro: document.getElementById('herramientas_otro').value.trim()
     };
+    for (let i = 1; i <= MAX_TAREAS; i++){
+      const tEl = document.getElementById('tarea' + i);
+      const dEl = document.getElementById('tiempo' + i);
+      payload['tarea' + i] = tEl ? tEl.value.trim() : '';
+      payload['tiempo' + i] = dEl ? dEl.value.trim() : '';
+    }
+    return payload;
   }
 
   function submitForm(){
@@ -413,12 +435,17 @@
   function initPostFlow(){
     document.getElementById('post-flow').style.display = 'block';
 
-    fetch(DATOS_PRE_URL + '?email=' + encodeURIComponent(prefillEmail) + '&empresa=' + encodeURIComponent(empresa))
+    const fetchPromise = fetch(DATOS_PRE_URL + '?email=' + encodeURIComponent(prefillEmail) + '&empresa=' + encodeURIComponent(empresa))
       .then(function(res){ return res.json(); })
-      .catch(function(){ return { found: false }; })
-      .then(function(preData){
-        buildPostSteps(preData || { found: false });
-      });
+      .catch(function(){ return { found: false }; });
+
+    const timeoutPromise = new Promise(function(resolve){
+      setTimeout(function(){ resolve({ found: false }); }, 4000);
+    });
+
+    Promise.race([fetchPromise, timeoutPromise]).then(function(preData){
+      buildPostSteps(preData || { found: false });
+    });
   }
 
   function buildPostSteps(preData){
@@ -432,19 +459,23 @@
     actionsEl.style.display = 'flex';
 
     const pSteps = [];
+    const tareaIndices = [];
+    for (let i = 1; i <= 6; i++){
+      if (preData && preData['tarea' + i] && preData['tarea' + i].trim()) tareaIndices.push(i);
+    }
 
-    if (preData && preData.found){
+    if (preData && preData.found && tareaIndices.length){
       pSteps.push({
         name: 'recordatorio',
-        html: '<label style="margin-bottom:12px;">Antes de la capacitación, dijiste que estas eran tus 3 tareas que más tiempo te tomaban. Ahora, ¿cuánto te demoras en cada una?</label>' +
-          [1,2,3].map(function(i){
+        html: '<label style="margin-bottom:12px;">Antes de la capacitación, dijiste que estas eran las tareas que más tiempo te tomaban. Ahora, ¿cuánto te demoras en cada una?</label>' +
+          tareaIndices.map(function(i){
             return '<div class="task-review">' +
-              '<div class="t">' + escapeHtml(preData['tarea'+i] || ('Tarea ' + i)) + '</div>' +
+              '<div class="t">' + escapeHtml(preData['tarea'+i]) + '</div>' +
               '<div class="before">Antes te demorabas: <b>' + escapeHtml(preData['tiempo'+i] || '-') + '</b></div>' +
               '<input type="text" id="post-tiempo' + i + '" placeholder="Ej: 15 min/día" required />' +
               '</div>';
           }).join(''),
-        required: ['post-tiempo1','post-tiempo2','post-tiempo3']
+        required: tareaIndices.map(function(i){ return 'post-tiempo' + i; })
       });
     }
 
@@ -499,9 +530,9 @@
     function captureCurrentStep(){
       const name = pSteps[current].name;
       if (name === 'recordatorio'){
-        answers.tiempo1 = (document.getElementById('post-tiempo1') || {}).value || '';
-        answers.tiempo2 = (document.getElementById('post-tiempo2') || {}).value || '';
-        answers.tiempo3 = (document.getElementById('post-tiempo3') || {}).value || '';
+        tareaIndices.forEach(function(i){
+          answers['tiempo' + i] = (document.getElementById('post-tiempo' + i) || {}).value || '';
+        });
       } else if (name === 'comentario'){
         answers.comentario = (document.getElementById('post-comentario') || {}).value || '';
       } else if (name === 'referido'){
@@ -553,7 +584,7 @@
         render();
         if (current === pSteps.length - 1) nextBtn.textContent = 'Enviar respuesta';
       } else {
-        submitPost(preData, answers);
+        submitPost(preData, answers, tareaIndices);
       }
     });
 
@@ -568,7 +599,7 @@
     render();
   }
 
-  function submitPost(preData, answers){
+  function submitPost(preData, answers, tareaIndices){
     const nextBtn = document.getElementById('post-btn-next');
     const errEl = document.getElementById('post-error');
     nextBtn.disabled = true;
@@ -580,18 +611,16 @@
       nombre: (preData && preData.nombre) || prefillNombre,
       cargo: (preData && preData.cargo) || '',
       email: prefillEmail,
-      tarea1: (preData && preData.tarea1) || '',
-      tiempo1: (answers.tiempo1 || '').trim(),
-      tarea2: (preData && preData.tarea2) || '',
-      tiempo2: (answers.tiempo2 || '').trim(),
-      tarea3: (preData && preData.tarea3) || '',
-      tiempo3: (answers.tiempo3 || '').trim(),
       calificacion: answers.calificacion || '',
       comentario: (answers.comentario || '').trim(),
       referido_nombre: (answers.referido_nombre || '').trim(),
       referido_empresa: (answers.referido_empresa || '').trim(),
       referido_email: (answers.referido_email || '').trim()
     };
+    for (let i = 1; i <= 6; i++){
+      payload['tarea' + i] = (tareaIndices.indexOf(i) !== -1 && preData) ? (preData['tarea' + i] || '') : '';
+      payload['tiempo' + i] = (tareaIndices.indexOf(i) !== -1) ? (answers['tiempo' + i] || '').trim() : '';
+    }
 
     fetch(WEBHOOK_URL, {
       method: 'POST',
