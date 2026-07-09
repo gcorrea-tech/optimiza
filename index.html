@@ -120,6 +120,25 @@
     display:flex; align-items:center; justify-content:center; color:white; font-size:28px;
   }
   .footer-note{ text-align:center; font-size:12px; color:var(--ink-soft); margin-top:20px; }
+
+  .task-review{
+    padding:14px; background:var(--bg); border-radius:12px; border:1px solid var(--border); margin-bottom:14px;
+  }
+  .task-review .t{ font-size:14px; font-weight:700; margin-bottom:2px; }
+  .task-review .before{ font-size:12px; color:var(--ink-soft); margin-bottom:10px; }
+  .task-review .before b{ color: var(--ink); }
+
+  .rating-grid{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .rating-btn{
+    width:42px; height:42px; border-radius:10px; border:1.5px solid var(--border);
+    background:#fff; font-weight:700; font-size:15px; cursor:pointer; color:var(--ink);
+    transition: all .15s ease;
+  }
+  .rating-btn:hover{ border-color: var(--primary); }
+  .rating-btn.selected{ background: var(--primary); border-color: var(--primary); color:#fff; }
+  .rating-caption{ display:flex; justify-content:space-between; font-size:11px; color:var(--ink-soft); margin-top:4px; }
+
+  .loading-wrap{ text-align:center; padding:40px 0; color:var(--ink-soft); font-size:14px; }
 </style>
 </head>
 <body>
@@ -235,8 +254,18 @@
 
       <div class="done" id="done-block" style="display:none;">
         <div class="big-mark">✓</div>
-        <h1>¡Gracias! Respuesta registrada</h1>
-        <p class="sub">Tu diagnóstico quedó guardado. Nos vemos en la capacitación.</p>
+        <h1 id="done-title">¡Gracias! Respuesta registrada</h1>
+        <p class="sub" id="done-sub">Tu diagnóstico quedó guardado. Nos vemos en la capacitación.</p>
+      </div>
+
+      <div id="post-flow" style="display:none;">
+        <div class="loading-wrap" id="post-loading">Cargando tus respuestas...</div>
+        <div id="post-steps"></div>
+        <div class="error" id="post-error">Por favor completa los campos marcados antes de continuar.</div>
+        <div class="actions" id="post-actions" style="display:none;">
+          <button type="button" class="btn-ghost" id="post-btn-back">Atrás</button>
+          <button type="button" class="btn-primary" id="post-btn-next">Continuar</button>
+        </div>
       </div>
     </div>
 
@@ -246,6 +275,7 @@
 <script>
 (function(){
   const WEBHOOK_URL = "https://n8n.srv1425712.hstgr.cloud/webhook/optimiza-respuestas";
+  const DATOS_PRE_URL = "https://n8n.srv1425712.hstgr.cloud/webhook/optimiza-datos-pre";
 
   const params = new URLSearchParams(window.location.search);
   const empresa = params.get('e') || params.get('empresa') || 'tu empresa';
@@ -254,10 +284,16 @@
   const prefillEmail = params.get('email') || '';
 
   document.getElementById('empresa-eyebrow').textContent = 'Diagnóstico Optimiza · ' + empresa;
+
   if (fase === 'post') {
-    document.getElementById('empresa-title').textContent = 'Ya pasó la capacitación — cuéntanos cómo te fue';
-    document.querySelector('.sub').textContent = 'Queremos saber cuánto tiempo lograste recuperar aplicando IA en tu trabajo. Son 5 minutos.';
+    document.getElementById('optimiza-form').style.display = 'none';
+    document.querySelector('.progress-wrap').style.display = 'none';
+    document.getElementById('empresa-title').textContent = 'Ya pasó tu capacitación — cuéntanos cómo te fue';
+    document.querySelector('#intro-block .sub').textContent = 'Son solo un par de minutos. Nos ayuda a medir el impacto real de la capacitación.';
+    initPostFlow();
+    return;
   }
+
   if (prefillNombre) document.getElementById('nombre').value = prefillNombre;
   if (prefillEmail) document.getElementById('email').value = prefillEmail;
 
@@ -371,6 +407,215 @@
   }
 
   showStep(current);
+
+  function initPostFlow(){
+    document.getElementById('post-flow').style.display = 'block';
+
+    fetch(DATOS_PRE_URL + '?email=' + encodeURIComponent(prefillEmail) + '&empresa=' + encodeURIComponent(empresa))
+      .then(function(res){ return res.json(); })
+      .catch(function(){ return { found: false }; })
+      .then(function(preData){
+        buildPostSteps(preData || { found: false });
+      });
+  }
+
+  function buildPostSteps(preData){
+    const loadingEl = document.getElementById('post-loading');
+    const stepsWrap = document.getElementById('post-steps');
+    const actionsEl = document.getElementById('post-actions');
+    const backBtn = document.getElementById('post-btn-back');
+    const nextBtn = document.getElementById('post-btn-next');
+    const errEl = document.getElementById('post-error');
+    loadingEl.style.display = 'none';
+    actionsEl.style.display = 'flex';
+
+    const pSteps = [];
+
+    if (preData && preData.found){
+      pSteps.push({
+        name: 'recordatorio',
+        html: '<label style="margin-bottom:12px;">Antes de la capacitación, dijiste que estas eran tus 3 tareas que más tiempo te tomaban. Ahora, ¿cuánto te demoras en cada una?</label>' +
+          [1,2,3].map(function(i){
+            return '<div class="task-review">' +
+              '<div class="t">' + escapeHtml(preData['tarea'+i] || ('Tarea ' + i)) + '</div>' +
+              '<div class="before">Antes te demorabas: <b>' + escapeHtml(preData['tiempo'+i] || '-') + '</b></div>' +
+              '<input type="text" id="post-tiempo' + i + '" placeholder="Ej: 15 min/día" required />' +
+              '</div>';
+          }).join(''),
+        required: ['post-tiempo1','post-tiempo2','post-tiempo3']
+      });
+    }
+
+    pSteps.push({
+      name: 'calificacion',
+      html: '<label style="margin-bottom:14px;">Del 1 al 10, ¿cómo calificarías la capacitación?</label>' +
+        '<div class="rating-grid" id="rating-grid">' +
+          Array.from({length:10}, function(_, i){ return i+1; }).map(function(n){
+            return '<button type="button" class="rating-btn" data-value="' + n + '">' + n + '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="rating-caption"><span>Nada satisfecho</span><span>Totalmente satisfecho</span></div>' +
+        '<input type="hidden" id="post-calificacion" required />',
+      required: []
+    });
+
+    pSteps.push({
+      name: 'comentario',
+      html: '<div class="field">' +
+        '<label for="post-comentario">¿Algo que quieras contarnos sobre la capacitación?</label>' +
+        '<textarea id="post-comentario" required></textarea>' +
+        '</div>',
+      required: ['post-comentario']
+    });
+
+    let current = 0;
+    let referidoInserted = false;
+    const answers = { calificacion: 0 };
+
+    function render(){
+      stepsWrap.innerHTML = pSteps[current].html;
+      errEl.classList.remove('show');
+      backBtn.style.visibility = current === 0 ? 'hidden' : 'visible';
+      nextBtn.textContent = 'Continuar';
+      nextBtn.disabled = false;
+
+      if (pSteps[current].name === 'calificacion'){
+        const hidden = document.getElementById('post-calificacion');
+        if (answers.calificacion) hidden.value = answers.calificacion;
+        document.querySelectorAll('#rating-grid .rating-btn').forEach(function(btn){
+          if (parseInt(btn.dataset.value, 10) === answers.calificacion) btn.classList.add('selected');
+          btn.addEventListener('click', function(){
+            document.querySelectorAll('#rating-grid .rating-btn').forEach(function(b){ b.classList.remove('selected'); });
+            btn.classList.add('selected');
+            hidden.value = btn.dataset.value;
+            answers.calificacion = parseInt(btn.dataset.value, 10);
+          });
+        });
+      }
+    }
+
+    function captureCurrentStep(){
+      const name = pSteps[current].name;
+      if (name === 'recordatorio'){
+        answers.tiempo1 = (document.getElementById('post-tiempo1') || {}).value || '';
+        answers.tiempo2 = (document.getElementById('post-tiempo2') || {}).value || '';
+        answers.tiempo3 = (document.getElementById('post-tiempo3') || {}).value || '';
+      } else if (name === 'comentario'){
+        answers.comentario = (document.getElementById('post-comentario') || {}).value || '';
+      } else if (name === 'referido'){
+        answers.referido_nombre = (document.getElementById('post-referido-nombre') || {}).value || '';
+        answers.referido_empresa = (document.getElementById('post-referido-empresa') || {}).value || '';
+        answers.referido_email = (document.getElementById('post-referido-email') || {}).value || '';
+      }
+    }
+
+    function validateCurrent(){
+      const req = pSteps[current].required || [];
+      for (const id of req){
+        const el = document.getElementById(id);
+        if (!el || !el.value || !el.value.trim()){
+          if (el) el.focus();
+          return false;
+        }
+      }
+      if (pSteps[current].name === 'calificacion' && !answers.calificacion){
+        return false;
+      }
+      return true;
+    }
+
+    nextBtn.addEventListener('click', function(){
+      if (!validateCurrent()){
+        errEl.classList.add('show');
+        return;
+      }
+      captureCurrentStep();
+
+      if (pSteps[current].name === 'comentario' && !referidoInserted){
+        referidoInserted = true;
+        if (answers.calificacion >= 8){
+          pSteps.push({
+            name: 'referido',
+            html: '<label style="margin-bottom:4px;">¡Qué bueno! ¿Conoces a alguien de otra empresa a quien le pueda servir esto?</label>' +
+              '<p class="hint">Opcional — nos ayuda muchísimo si nos dejas su contacto.</p>' +
+              '<div class="field"><label for="post-referido-nombre">Nombre</label><input type="text" id="post-referido-nombre" /></div>' +
+              '<div class="field"><label for="post-referido-empresa">Empresa</label><input type="text" id="post-referido-empresa" /></div>' +
+              '<div class="field"><label for="post-referido-email">Correo</label><input type="email" id="post-referido-email" /></div>',
+            required: []
+          });
+        }
+      }
+
+      if (current < pSteps.length - 1){
+        current++;
+        render();
+        if (current === pSteps.length - 1) nextBtn.textContent = 'Enviar respuesta';
+      } else {
+        submitPost(preData, answers);
+      }
+    });
+
+    backBtn.addEventListener('click', function(){
+      if (current > 0){
+        captureCurrentStep();
+        current--;
+        render();
+      }
+    });
+
+    render();
+  }
+
+  function submitPost(preData, answers){
+    const nextBtn = document.getElementById('post-btn-next');
+    const errEl = document.getElementById('post-error');
+    nextBtn.disabled = true;
+    nextBtn.textContent = 'Enviando...';
+
+    const payload = {
+      empresa: empresa,
+      fase: 'post',
+      nombre: (preData && preData.nombre) || prefillNombre,
+      cargo: (preData && preData.cargo) || '',
+      email: prefillEmail,
+      tarea1: (preData && preData.tarea1) || '',
+      tiempo1: (answers.tiempo1 || '').trim(),
+      tarea2: (preData && preData.tarea2) || '',
+      tiempo2: (answers.tiempo2 || '').trim(),
+      tarea3: (preData && preData.tarea3) || '',
+      tiempo3: (answers.tiempo3 || '').trim(),
+      calificacion: answers.calificacion || '',
+      comentario: (answers.comentario || '').trim(),
+      referido_nombre: (answers.referido_nombre || '').trim(),
+      referido_empresa: (answers.referido_empresa || '').trim(),
+      referido_email: (answers.referido_email || '').trim()
+    };
+
+    fetch(WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res){
+      if (!res.ok) throw new Error('bad status');
+      return res.json();
+    }).then(function(){
+      document.getElementById('post-flow').style.display = 'none';
+      document.getElementById('done-title').textContent = '¡Gracias por tu tiempo!';
+      document.getElementById('done-sub').textContent = 'Tu feedback nos ayuda muchísimo a seguir mejorando.';
+      document.getElementById('done-block').style.display = 'block';
+    }).catch(function(){
+      nextBtn.disabled = false;
+      nextBtn.textContent = 'Enviar respuesta';
+      errEl.textContent = 'Hubo un problema al enviar. Intenta nuevamente.';
+      errEl.classList.add('show');
+    });
+  }
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, function(c){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+    });
+  }
 })();
 </script>
 </body>
