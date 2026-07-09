@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Optimiza — Diagnóstico de Adopción de IA</title>
+<style>
+  :root{
+    --primary:#5B4FE9;
+    --primary-dark:#463adf;
+    --accent:#00D9B5;
+    --ink:#14151F;
+    --ink-soft:#585a6e;
+    --bg:#F7F7FB;
+    --card:#ffffff;
+    --border:#E6E6F0;
+    --danger:#E5484D;
+    --radius:16px;
+    --shadow: 0 10px 30px rgba(20,21,31,0.08);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family: var(--font);
+    background: radial-gradient(1200px 600px at 10% -10%, #EEEBFF 0%, var(--bg) 55%);
+    color: var(--ink);
+    min-height:100vh;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding: 32px 16px 64px;
+  }
+  .app{ width:100%; max-width:640px; }
+
+  .brand{ display:flex; align-items:center; gap:10px; margin-bottom:28px; }
+  .brand .mark{
+    width:34px; height:34px; border-radius:10px;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    display:flex; align-items:center; justify-content:center;
+    color:white; font-weight:800; font-size:16px;
+    box-shadow: var(--shadow);
+  }
+  .brand .word{ font-weight:800; font-size:19px; letter-spacing:-0.02em; }
+  .brand .word .dot{ color: var(--accent); }
+  .brand .tag{ font-size:12px; color: var(--ink-soft); margin-left:4px; }
+
+  .card{
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 32px;
+  }
+
+  .eyebrow{
+    font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+    color: var(--primary); margin:0 0 8px;
+  }
+  h1{ font-size:22px; margin:0 0 6px; letter-spacing:-0.01em; }
+  .sub{ color: var(--ink-soft); font-size:14px; margin:0 0 24px; line-height:1.5; }
+
+  .progress-wrap{ margin-bottom:24px; }
+  .progress-bar{ height:6px; background:var(--border); border-radius:99px; overflow:hidden; }
+  .progress-fill{ height:100%; background: linear-gradient(90deg, var(--primary), var(--accent)); border-radius:99px; transition: width .35s ease; }
+  .progress-label{ font-size:12px; color:var(--ink-soft); margin-top:8px; text-align:right; }
+
+  .step{ display:none; animation: fadeIn .25s ease; }
+  .step.active{ display:block; }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+
+  label{ display:block; font-size:13px; font-weight:600; margin:0 0 6px; color: var(--ink); }
+  .hint{ font-size:12px; color:var(--ink-soft); margin:-2px 0 8px; }
+  input[type=text], input[type=email], textarea, select{
+    width:100%; padding:12px 14px; border-radius:10px; border:1.5px solid var(--border);
+    font-family: var(--font); font-size:14px; color:var(--ink); background:#fff;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input:focus, textarea:focus, select:focus{
+    outline:none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(91,79,233,0.12);
+  }
+  textarea{ min-height:96px; resize:vertical; }
+  .field{ margin-bottom:18px; }
+
+  .task-row{
+    display:grid; grid-template-columns: 1fr 140px; gap:10px; margin-bottom:12px;
+    padding:14px; background:var(--bg); border-radius:12px; border:1px solid var(--border);
+  }
+  .task-row .n{ font-size:12px; font-weight:700; color:var(--primary); margin-bottom:6px; }
+
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .chip{
+    display:flex; align-items:center; gap:6px;
+    border:1.5px solid var(--border); border-radius:99px; padding:8px 14px;
+    font-size:13px; cursor:pointer; user-select:none; background:#fff;
+    transition: all .15s ease;
+  }
+  .chip input{ display:none; }
+  .chip.checked{ border-color: var(--primary); background: #EFEDFF; color: var(--primary-dark); font-weight:600; }
+
+  .actions{ display:flex; justify-content:space-between; align-items:center; margin-top:28px; gap:12px; }
+  button{
+    font-family: var(--font); font-size:14px; font-weight:700; border-radius:10px; padding:12px 22px;
+    border:none; cursor:pointer; transition: transform .1s ease, opacity .15s ease;
+  }
+  button:active{ transform: scale(0.97); }
+  .btn-primary{ background: var(--primary); color:#fff; }
+  .btn-primary:hover{ background: var(--primary-dark); }
+  .btn-ghost{ background:transparent; color: var(--ink-soft); }
+  .btn-ghost:hover{ color: var(--ink); }
+  button:disabled{ opacity:.5; cursor:not-allowed; }
+
+  .error{ color: var(--danger); font-size:12px; margin-top:6px; display:none; }
+  .error.show{ display:block; }
+
+  .done{ text-align:center; padding: 20px 0; }
+  .done .big-mark{
+    width:64px; height:64px; margin:0 auto 18px; border-radius:50%;
+    background: linear-gradient(135deg, var(--primary), var(--accent));
+    display:flex; align-items:center; justify-content:center; color:white; font-size:28px;
+  }
+  .footer-note{ text-align:center; font-size:12px; color:var(--ink-soft); margin-top:20px; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="brand">
+      <div class="mark">O</div>
+      <div class="word">optimiza<span class="dot">.</span></div>
+      <div class="tag">by Luxia Pro</div>
+    </div>
+
+    <div class="card">
+      <div id="intro-block">
+        <p class="eyebrow" id="empresa-eyebrow">Diagnóstico Optimiza</p>
+        <h1 id="empresa-title">Antes de tu capacitación, cuéntanos de tu día a día</h1>
+        <p class="sub">Son 5 minutos. Tus respuestas guían la capacitación de IA y nos permiten medir, más adelante, cuánto tiempo te ayudamos a recuperar.</p>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:16%"></div></div>
+        <div class="progress-label"><span id="step-current">1</span> de <span id="step-total">6</span></div>
+      </div>
+
+      <form id="optimiza-form" novalidate>
+
+        <!-- Paso 1: Datos -->
+        <div class="step active" data-step="1">
+          <div class="field">
+            <label for="nombre">Nombre completo</label>
+            <input type="text" id="nombre" name="nombre" required />
+          </div>
+          <div class="field">
+            <label for="cargo">Cargo / rol</label>
+            <input type="text" id="cargo" name="cargo" placeholder="Ej: Jefe de Bodega, Analista Comercial..." required />
+          </div>
+          <div class="field">
+            <label for="email">Correo electrónico</label>
+            <input type="email" id="email" name="email" required />
+          </div>
+        </div>
+
+        <!-- Paso 2: trabajo -->
+        <div class="step" data-step="2">
+          <div class="field">
+            <label for="trabajo">Explícanos brevemente en qué consiste tu trabajo</label>
+            <p class="hint">¿A qué te dedicas día a día y cuál es el objetivo principal de tu rol?</p>
+            <textarea id="trabajo" name="trabajo" required></textarea>
+          </div>
+        </div>
+
+        <!-- Paso 3: dolor IA -->
+        <div class="step" data-step="3">
+          <div class="field">
+            <label for="dolor_ia">¿Qué te gustaría solucionar con IA?</label>
+            <p class="hint">¿Dónde sientes que pierdes más tiempo hoy?</p>
+            <textarea id="dolor_ia" name="dolor_ia" required></textarea>
+          </div>
+        </div>
+
+        <!-- Paso 4: 3 tareas -->
+        <div class="step" data-step="4">
+          <label style="margin-bottom:4px;">Las 3 tareas que más tiempo te toman</label>
+          <p class="hint">Para cada una, indica cuánto tiempo diario estimas que te toma.</p>
+
+          <div class="task-row">
+            <div style="grid-column:1/-1" class="n">Tarea 1</div>
+            <input type="text" id="tarea1" name="tarea1" placeholder="Ej: Responder correos de clientes" required />
+            <input type="text" id="tiempo1" name="tiempo1" placeholder="Ej: 45 min/día" required />
+          </div>
+          <div class="task-row">
+            <div style="grid-column:1/-1" class="n">Tarea 2</div>
+            <input type="text" id="tarea2" name="tarea2" placeholder="Ej: Armar reportes en Excel" required />
+            <input type="text" id="tiempo2" name="tiempo2" placeholder="Ej: 1.5 hrs/día" required />
+          </div>
+          <div class="task-row">
+            <div style="grid-column:1/-1" class="n">Tarea 3</div>
+            <input type="text" id="tarea3" name="tarea3" placeholder="Ej: Coordinar agenda de reuniones" required />
+            <input type="text" id="tiempo3" name="tiempo3" placeholder="Ej: 30 min/día" required />
+          </div>
+        </div>
+
+        <!-- Paso 5: herramientas -->
+        <div class="step" data-step="5">
+          <label style="margin-bottom:12px;">¿Qué herramientas usas hoy en tu trabajo?</label>
+          <div class="chips" id="herramientas-chips">
+            <label class="chip"><input type="checkbox" value="Excel / Google Sheets" /> Excel / Sheets</label>
+            <label class="chip"><input type="checkbox" value="Outlook / Gmail" /> Outlook / Gmail</label>
+            <label class="chip"><input type="checkbox" value="CRM (Pipedrive, HubSpot, etc.)" /> CRM</label>
+            <label class="chip"><input type="checkbox" value="WhatsApp Business" /> WhatsApp Business</label>
+            <label class="chip"><input type="checkbox" value="ERP" /> ERP</label>
+            <label class="chip"><input type="checkbox" value="PowerPoint / Slides" /> PowerPoint / Slides</label>
+            <label class="chip"><input type="checkbox" value="Teams / Slack" /> Teams / Slack</label>
+            <label class="chip"><input type="checkbox" value="Ninguna herramienta de IA aún" /> Ninguna IA aún</label>
+          </div>
+          <div class="field">
+            <label for="herramientas_otro">Otra herramienta (opcional)</label>
+            <input type="text" id="herramientas_otro" name="herramientas_otro" />
+          </div>
+        </div>
+
+        <!-- Paso 6: confirmación -->
+        <div class="step" data-step="6">
+          <h1 style="font-size:18px;">Todo listo para enviar</h1>
+          <p class="sub">Revisa que tu correo esté correcto antes de enviar — lo usaremos para contactarte con los resultados de tu capacitación.</p>
+        </div>
+
+        <div class="error" id="form-error">Por favor completa los campos marcados antes de continuar.</div>
+
+        <div class="actions">
+          <button type="button" class="btn-ghost" id="btn-back">Atrás</button>
+          <button type="button" class="btn-primary" id="btn-next">Continuar</button>
+        </div>
+      </form>
+
+      <div class="done" id="done-block" style="display:none;">
+        <div class="big-mark">✓</div>
+        <h1>¡Gracias! Respuesta registrada</h1>
+        <p class="sub">Tu diagnóstico quedó guardado. Nos vemos en la capacitación.</p>
+      </div>
+    </div>
+
+    <p class="footer-note">Optimiza es la plataforma de diagnóstico de Luxia Pro — capacitación de IA aplicada a tu rol.</p>
+  </div>
+
+<script>
+(function(){
+  const WEBHOOK_URL = "https://n8n.srv1425712.hstgr.cloud/webhook/optimiza-respuestas";
+
+  const params = new URLSearchParams(window.location.search);
+  const empresa = params.get('e') || params.get('empresa') || 'tu empresa';
+  const fase = params.get('f') || params.get('fase') || 'pre';
+  const prefillNombre = params.get('n') || params.get('nombre') || '';
+  const prefillEmail = params.get('email') || '';
+
+  document.getElementById('empresa-eyebrow').textContent = 'Diagnóstico Optimiza · ' + empresa;
+  if (fase === 'post') {
+    document.getElementById('empresa-title').textContent = 'Ya pasó la capacitación — cuéntanos cómo te fue';
+    document.querySelector('.sub').textContent = 'Queremos saber cuánto tiempo lograste recuperar aplicando IA en tu trabajo. Son 5 minutos.';
+  }
+  if (prefillNombre) document.getElementById('nombre').value = prefillNombre;
+  if (prefillEmail) document.getElementById('email').value = prefillEmail;
+
+  const steps = Array.from(document.querySelectorAll('.step'));
+  const totalSteps = steps.length;
+  let current = 1;
+
+  const progressFill = document.getElementById('progress-fill');
+  const stepCurrentEl = document.getElementById('step-current');
+  const stepTotalEl = document.getElementById('step-total');
+  stepTotalEl.textContent = totalSteps;
+
+  const btnBack = document.getElementById('btn-back');
+  const btnNext = document.getElementById('btn-next');
+  const errorEl = document.getElementById('form-error');
+  const form = document.getElementById('optimiza-form');
+  const doneBlock = document.getElementById('done-block');
+  const introBlock = document.getElementById('intro-block');
+
+  document.querySelectorAll('.chip').forEach(function(chip){
+    const input = chip.querySelector('input');
+    chip.addEventListener('click', function(){
+      input.checked = !input.checked;
+      chip.classList.toggle('checked', input.checked);
+    });
+  });
+
+  function showStep(n){
+    steps.forEach(function(s){ s.classList.toggle('active', parseInt(s.dataset.step) === n); });
+    progressFill.style.width = Math.round((n/totalSteps)*100) + '%';
+    stepCurrentEl.textContent = n;
+    btnBack.style.visibility = n === 1 ? 'hidden' : 'visible';
+    btnNext.textContent = n === totalSteps ? 'Enviar respuesta' : 'Continuar';
+    errorEl.classList.remove('show');
+  }
+
+  function validateStep(n){
+    const stepEl = steps[n-1];
+    const required = stepEl.querySelectorAll('[required]');
+    for (const el of required){
+      if (!el.value || !el.value.trim()){
+        el.focus();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  btnNext.addEventListener('click', function(){
+    if (!validateStep(current)){
+      errorEl.classList.add('show');
+      return;
+    }
+    if (current < totalSteps){
+      current++;
+      showStep(current);
+    } else {
+      submitForm();
+    }
+  });
+
+  btnBack.addEventListener('click', function(){
+    if (current > 1){
+      current--;
+      showStep(current);
+    }
+  });
+
+  function collectPayload(){
+    const herramientas = Array.from(document.querySelectorAll('#herramientas-chips input:checked')).map(function(i){ return i.value; });
+    return {
+      empresa: empresa,
+      fase: fase,
+      nombre: document.getElementById('nombre').value.trim(),
+      cargo: document.getElementById('cargo').value.trim(),
+      email: document.getElementById('email').value.trim(),
+      trabajo: document.getElementById('trabajo').value.trim(),
+      dolor_ia: document.getElementById('dolor_ia').value.trim(),
+      tarea1: document.getElementById('tarea1').value.trim(),
+      tiempo1: document.getElementById('tiempo1').value.trim(),
+      tarea2: document.getElementById('tarea2').value.trim(),
+      tiempo2: document.getElementById('tiempo2').value.trim(),
+      tarea3: document.getElementById('tarea3').value.trim(),
+      tiempo3: document.getElementById('tiempo3').value.trim(),
+      herramientas: herramientas,
+      herramientas_otro: document.getElementById('herramientas_otro').value.trim()
+    };
+  }
+
+  function submitForm(){
+    btnNext.disabled = true;
+    btnNext.textContent = 'Enviando...';
+    fetch(WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(collectPayload())
+    }).then(function(res){
+      if (!res.ok) throw new Error('bad status');
+      return res.json();
+    }).then(function(){
+      form.style.display = 'none';
+      introBlock.style.display = 'none';
+      document.querySelector('.progress-wrap').style.display = 'none';
+      doneBlock.style.display = 'block';
+    }).catch(function(){
+      btnNext.disabled = false;
+      btnNext.textContent = 'Enviar respuesta';
+      errorEl.textContent = 'Hubo un problema al enviar. Intenta nuevamente.';
+      errorEl.classList.add('show');
+    });
+  }
+
+  showStep(current);
+})();
+</script>
+</body>
+</html>
